@@ -7,7 +7,7 @@ import {
   ArrowLeft, Plus, Check, Trash2, LayoutDashboard, 
   Users, UserPlus, Menu, X as XIcon, UploadCloud, Eye, EyeOff, MoreVertical,
   AlertTriangle, Pencil, IndianRupee, FolderOpen, ExternalLink, Image as ImageIcon,
-  MapPin, Calendar
+  MapPin, Calendar, Mail, RefreshCw
 } from 'lucide-react';
 import { SERVICE_STEPS } from '../services/services';
 import { auth, db } from '../firebase';
@@ -788,11 +788,10 @@ function AddClientForm({ showConfirm }) {
       });
 
       // 7. Send Welcome Email via EmailJS
-      try {
-        await sendPasswordResetEmail(auth, formData.email, {
-          url: 'https://bharatofficesetu.com/login'
-        });
+      let emailSent = false;
+      let emailErrorMessage = '';
 
+      try {
         await emailjs.send(
           'service_cvv25jk',
           'template_ka458pf',
@@ -808,12 +807,26 @@ function AddClientForm({ showConfirm }) {
           },
           'WNoyI0WLOcvaOrbX_'
         );
+        emailSent = true;
       } catch (emailError) {
         console.error("Database updated successfully, but email dispatch failed:", emailError);
+        emailErrorMessage = emailError?.text || emailError?.message || 'SMTP login failed';
       }
 
-      // 8. Success
-      addToast('success', `Client created! Welcome email sent to ${formData.email}`);
+      try {
+        await sendPasswordResetEmail(auth, formData.email, {
+          url: 'https://bharatofficesetu.com/login'
+        });
+      } catch (resetErr) {
+        console.warn("Password reset link generation skipped or failed:", resetErr);
+      }
+
+      // 8. Success / Notification
+      if (emailSent) {
+        addToast('success', `Client created! Welcome email sent to ${formData.email}`);
+      } else {
+        addToast('warning', `Client created, but welcome email failed: ${emailErrorMessage}. Check Zoho Mail / EmailJS login.`);
+      }
       navigate(`/admin/clients/${uid}`);
     } catch (err) {
       console.error(err);
@@ -1020,6 +1033,76 @@ function ClientDetailView({ showConfirm }) {
   const [loading, setLoading] = useState(true);
   const [showAddService, setShowAddService] = useState(false);
   const [driveFolderUrl, setDriveFolderUrl] = useState('');
+  const [sendingEmail, setSendingEmail] = useState(false);
+
+  const handleResendWelcomeEmail = async () => {
+    if (!client || !client.email) {
+      addToast('error', 'Client email not found.');
+      return;
+    }
+
+    setSendingEmail(true);
+    try {
+      const cleanPhone = (client.phone || '').replace(/\D/g, '');
+      const tempPassword = cleanPhone.length >= 4 ? `BOS@${cleanPhone.slice(-4)}` : 'BOS@1234';
+      const primaryService = services[0]?.type || 'Virtual Office';
+
+      await emailjs.send(
+        'service_cvv25jk',
+        'template_ka458pf',
+        {
+          type: 'welcome_email',
+          name: client.name,
+          email: client.email,
+          phone: client.phone,
+          service: primaryService,
+          role: 'client',
+          temp_password: tempPassword,
+          loginUrl: 'https://bharatofficesetu.com/login'
+        },
+        'WNoyI0WLOcvaOrbX_'
+      );
+
+      addToast('success', `Welcome email sent successfully to ${client.email}`);
+    } catch (err) {
+      console.error('Failed to resend welcome email:', err);
+      addToast('error', `Failed to send email: ${err?.text || err?.message || 'Check EmailJS / Zoho authentication'}`);
+    } finally {
+      setSendingEmail(false);
+    }
+  };
+
+  const handleSendResetLink = async () => {
+    if (!client || !client.email) return;
+    try {
+      await sendPasswordResetEmail(auth, client.email, {
+        url: 'https://bharatofficesetu.com/login'
+      });
+      addToast('success', `Password reset link sent to ${client.email}`);
+    } catch (e) {
+      console.error(e);
+      addToast('error', e.message || 'Failed to send reset link.');
+    }
+  };
+
+  const handleDeleteClient = () => {
+    showConfirm({
+      title: 'Delete Client',
+      message: 'Are you sure you want to delete this client? This cannot be undone.',
+      type: 'danger',
+      confirmText: 'Delete',
+      onConfirm: async () => {
+        try {
+          await deleteDoc(doc(db, 'clients', uid));
+          addToast('success', 'Client deleted successfully.');
+          navigate('/admin/clients');
+        } catch (e) {
+          console.error(e);
+          addToast('error', 'Failed to delete client.');
+        }
+      }
+    });
+  };
 
   const loadDriveFolder = async () => {
     try {
@@ -1107,18 +1190,34 @@ function ClientDetailView({ showConfirm }) {
             <span className="bg-[#F4F3EE] rounded-[100px] px-3 py-1 text-[12px] text-[rgba(17,17,16,0.55)]">Documents: {documents?.length || 0}</span>
             <span className="bg-[#F4F3EE] rounded-[100px] px-3 py-1 text-[12px] text-[rgba(17,17,16,0.55)]">Days: {daysActive}</span>
           </div>
-          <div className="flex gap-2 w-full md:w-auto">
-            <button onClick={() => setShowAddService(true)} className="h-[36px] px-4 rounded-full border border-[rgba(27,107,47,0.25)] text-[#1B6B2F] text-[13px] font-[600] hover:bg-[#F0F5EA] transition-colors flex items-center gap-1.5 whitespace-nowrap">
+          <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+            <button 
+              onClick={handleResendWelcomeEmail} 
+              disabled={sendingEmail}
+              className="h-[36px] px-3.5 rounded-full border border-[rgba(27,107,47,0.25)] text-[#1B6B2F] text-[13px] font-[600] hover:bg-[#F0F5EA] transition-colors flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50 cursor-pointer"
+              title="Resend welcome email with login credentials to client"
+            >
+              <Mail size={15} /> {sendingEmail ? 'Sending...' : 'Resend Welcome Email'}
+            </button>
+            <button onClick={() => setShowAddService(true)} className="h-[36px] px-4 rounded-full border border-[rgba(27,107,47,0.25)] text-[#1B6B2F] text-[13px] font-[600] hover:bg-[#F0F5EA] transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer">
               <Plus size={16} /> Add Service
             </button>
             <div className="relative group">
-              <button className="h-[36px] px-3 rounded-full border border-[rgba(17,17,16,0.1)] text-[rgba(17,17,16,0.6)] text-[13px] font-[600] hover:bg-[#F9F8F5] transition-colors flex items-center gap-1">
+              <button className="h-[36px] px-3 rounded-full border border-[rgba(17,17,16,0.1)] text-[rgba(17,17,16,0.6)] text-[13px] font-[600] hover:bg-[#F9F8F5] transition-colors flex items-center gap-1 cursor-pointer">
                 <MoreVertical size={16} />
               </button>
               <div className="absolute right-0 top-[100%] mt-2 w-48 bg-white border border-[rgba(17,17,16,0.08)] rounded-[12px] shadow-[0_10px_30px_rgba(0,0,0,0.1)] opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-20 overflow-hidden">
-                <button className="w-full text-left px-4 py-2.5 text-[13px] text-[#111110] hover:bg-[#F9F8F5]">Send Reset Link</button>
+                <button onClick={handleResendWelcomeEmail} disabled={sendingEmail} className="w-full text-left px-4 py-2.5 text-[13px] text-[#111110] hover:bg-[#F9F8F5] flex items-center gap-2 cursor-pointer">
+                  <Mail size={14} className="text-[#1B6B2F]" /> Resend Welcome Email
+                </button>
                 <div className="h-[1px] bg-[rgba(17,17,16,0.05)] w-full"></div>
-                <button className="w-full text-left px-4 py-2.5 text-[13px] text-[#DC2626] hover:bg-red-50">Delete Client</button>
+                <button onClick={handleSendResetLink} className="w-full text-left px-4 py-2.5 text-[13px] text-[#111110] hover:bg-[#F9F8F5] flex items-center gap-2 cursor-pointer">
+                  <RefreshCw size={14} className="text-[#111110]" /> Send Reset Link
+                </button>
+                <div className="h-[1px] bg-[rgba(17,17,16,0.05)] w-full"></div>
+                <button onClick={handleDeleteClient} className="w-full text-left px-4 py-2.5 text-[13px] text-[#DC2626] hover:bg-red-50 flex items-center gap-2 cursor-pointer">
+                  <Trash2 size={14} className="text-[#DC2626]" /> Delete Client
+                </button>
               </div>
             </div>
           </div>
