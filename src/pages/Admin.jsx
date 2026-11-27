@@ -38,6 +38,10 @@ import { processSheetRecords } from '../utils/ledgerUtils';
 
 const ADMIN_GATE_PASSWORD = 'BOS@Admin2026';
 
+const EMAILJS_SERVICE_ID = 'service_t896p7a';
+const EMAILJS_TEMPLATE_ID = 'template_u30wbnj';
+const EMAILJS_PUBLIC_KEY = '9ABtNoE8k9xLwR5ll';
+
 export const INDIAN_STATES = [
   'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh',
   'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh',
@@ -793,8 +797,8 @@ function AddClientForm({ showConfirm }) {
 
       try {
         await emailjs.send(
-          'service_cvv25jk',
-          'template_ka458pf',
+          EMAILJS_SERVICE_ID,
+          EMAILJS_TEMPLATE_ID,
           {
             type: 'welcome_email',
             name: formData.name,
@@ -805,7 +809,7 @@ function AddClientForm({ showConfirm }) {
             temp_password: tempPassword,
             loginUrl: 'https://bharatofficesetu.com/login'
           },
-          'WNoyI0WLOcvaOrbX_'
+          EMAILJS_PUBLIC_KEY
         );
         emailSent = true;
       } catch (emailError) {
@@ -1048,8 +1052,8 @@ function ClientDetailView({ showConfirm }) {
       const primaryService = services[0]?.type || 'Virtual Office';
 
       await emailjs.send(
-        'service_cvv25jk',
-        'template_ka458pf',
+        EMAILJS_SERVICE_ID,
+        EMAILJS_TEMPLATE_ID,
         {
           type: 'welcome_email',
           name: client.name,
@@ -1060,7 +1064,7 @@ function ClientDetailView({ showConfirm }) {
           temp_password: tempPassword,
           loginUrl: 'https://bharatofficesetu.com/login'
         },
-        'WNoyI0WLOcvaOrbX_'
+        EMAILJS_PUBLIC_KEY
       );
 
       addToast('success', `Welcome email sent successfully to ${client.email}`);
@@ -2188,8 +2192,8 @@ function AddPartnerForm() {
       try {
         const tempPassword = generateTempPassword(formData.phone);
         await emailjs.send(
-          'service_cvv25jk',
-          'template_ka458pf',
+          EMAILJS_SERVICE_ID,
+          EMAILJS_TEMPLATE_ID,
           {
             type: 'welcome_email',
             name: formData.fullName,
@@ -2199,7 +2203,7 @@ function AddPartnerForm() {
             temp_password: tempPassword,
             loginUrl: 'https://bharatofficesetu.com/login'
           },
-          'WNoyI0WLOcvaOrbX_'
+          EMAILJS_PUBLIC_KEY
         );
       } catch (emailError) {
         console.error("Partner created successfully, but welcome email dispatch failed:", emailError);
